@@ -1,68 +1,58 @@
 import streamlit as st
 import nltk
-from nltk.sentiment.vader import SentimentIntensityAnalyzer
-from translate import Translator
+from nltk.sentiment import SentimentIntensityAnalyzer
+from nltk.tokenize import word_tokenize
+from nltk.probability import FreqDist
+from deep_translator import GoogleTranslator, MyMemoryTranslator
 
-# Baixa os recursos do NLTK (léxico do VADER, tokenizador e etiquetador gramatical)
+# Baixa os recursos do NLTK (léxico do VADER e modelo de tokenização)
 nltk.download('vader_lexicon')
 nltk.download('punkt')
 nltk.download('punkt_tab')
-nltk.download('averaged_perceptron_tagger')
-nltk.download('averaged_perceptron_tagger_eng')
 
-# Cria o analisador de sentimentos e o tradutor (português -> inglês)
-analisador = SentimentIntensityAnalyzer()
-tradutor = Translator(from_lang="pt", to_lang="en")
+# Título do app
+st.title("Análise de Sentimentos em Português")
 
-# Descrição das tags de verbos do padrão Penn Treebank
-tags_verbos = {
-    "VB": "Verbo na forma base/infinitivo",
-    "VBD": "Verbo no passado",
-    "VBG": "Verbo no gerúndio ou particípio presente",
-    "VBN": "Verbo no particípio passado",
-    "VBP": "Verbo no presente, exceto 3ª pessoa do singular",
-    "VBZ": "Verbo no presente, 3ª pessoa do singular",
-    "MD": "Verbo modal",
-}
+# Entrada: o usuário digita o texto em português
+texto = st.text_area("Digite a avaliação do cliente (em português):")
 
-# Título e entrada de texto (em português)
-st.title("Análise de Sentimentos")
-texto = st.text_area("Digite um texto em português:")
-
-# Ao clicar no botão, faz a análise
+# Botão para analisar
 if st.button("Analisar"):
     if texto.strip() == "":
-        st.warning("Digite um texto primeiro.")
+        st.warning("Digite um texto antes de analisar.")
     else:
-        # O VADER entende inglês, então traduzimos antes de analisar
-        texto_en = tradutor.translate(texto)
+        # ATIVIDADE 1 - Tokenização: separa o texto em palavras individuais
+        tokens = word_tokenize(texto, language='portuguese')
 
-        # Calcula a pontuação compound (de -1 a +1)
-        score = analisador.polarity_scores(texto_en)["compound"]
+        # ATIVIDADE 2 - Frequência: deixa tudo minúsculo e remove a pontuação
+        palavras = [t.lower() for t in tokens if t.isalpha()]
 
-        # Define o rótulo pelo score
-        if score >= 0.05:
+        # Conta quantas vezes cada palavra aparece
+        frequencia = FreqDist(palavras)
+
+        # Traduz o texto para inglês (o VADER só funciona em inglês)
+        try:
+            texto_en = GoogleTranslator(source='pt', target='en').translate(texto)
+        except Exception:
+            # Se o Google bloquear, tenta o MyMemory
+            texto_en = MyMemoryTranslator(source='pt-BR', target='en-US').translate(texto)
+
+        # Calcula as pontuações de sentimento
+        sia = SentimentIntensityAnalyzer()
+        scores = sia.polarity_scores(texto_en)
+        compound = scores['compound']
+
+        # Define o label pela pontuação compound
+        if compound >= 0.05:
             label = "Positivo"
-        elif score <= -0.05:
+        elif compound <= -0.05:
             label = "Negativo"
         else:
             label = "Neutro"
 
-        # Mostra o resultado
+        # Mostra os resultados
+        st.write("Tokens:", tokens)
+        st.write("Frequência das palavras (top 10):", frequencia.most_common(10))
         st.write("Texto traduzido:", texto_en)
         st.write("Sentimento:", label)
-        st.write("Score compound:", score)
-
-        # Etiqueta cada palavra com sua classe gramatical
-        palavras = nltk.word_tokenize(texto_en)
-        etiquetas = nltk.pos_tag(palavras)
-
-        # Filtra só os verbos (tags da lista acima)
-        st.write("Verbos encontrados:")
-        achou = False
-        for palavra, tag in etiquetas:
-            if tag in tags_verbos:
-                st.write(f"{palavra} → {tag}: {tags_verbos[tag]}")
-                achou = True
-        if not achou:
-            st.write("Nenhum verbo encontrado.")
+        st.write("Pontuação compound:", compound)
